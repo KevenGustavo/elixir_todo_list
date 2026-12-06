@@ -1,0 +1,25 @@
+# Compilados e dependências Elixir / Mix
+/_build/
+/deps/
+/erl_crash.dump
+*.ez
+
+# Assets compilados pelo esbuild / tailwind
+/priv/static/assets/
+
+# Banco de dados SQLite e arquivos auxiliares do modo WAL (ecto_sqlite3)
+*.db
+*.db-shm
+*.db-wal
+
+# Arquivos e documentos internos de planejamento/roteiro
+docs/
+src-tutoriais/
+*.zip
+
+# Variáveis de ambiente e editores
+.env
+.env.*
+.DS_Store
+.vscode/
+.elixir_ls/
