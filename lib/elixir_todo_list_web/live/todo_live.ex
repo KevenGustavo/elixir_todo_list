@@ -112,72 +112,105 @@ defmodule ElixirTodoListWeb.TodoLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash}>
-      <div id="todo-app" class="max-w-lg mx-auto mt-10 p-6 bg-base-100 rounded-xl shadow-md">
-        <h1 id="todo-title" class="text-2xl font-bold mb-4">Minha Lista de Tarefas</h1>
-
-        <.form
-          for={@form}
-          id="task-form"
-          phx-change="update_form"
-          phx-submit="save_task"
-          class="flex gap-2 items-start mb-6"
-        >
-          <div class="flex-1">
-            <.input
-              field={@form[:title]}
-              type="text"
-              placeholder="O que precisa ser feito?"
-              autocomplete="off"
-            />
+      <div
+        id="todo-app"
+        class="card max-w-xl mx-auto mt-6 bg-white border border-base-300 shadow-lg rounded-2xl"
+      >
+        <div class="card-body p-6 sm:p-8">
+          <div class="flex items-center justify-between gap-3 mb-6">
+            <div>
+              <h1 id="todo-title" class="text-2xl sm:text-3xl font-bold text-gray-800 tracking-tight">
+                Minha Lista de Tarefas
+              </h1>
+              <p class="text-sm text-gray-500 mt-1">
+                Organize suas atividades em tempo real com Phoenix LiveView
+              </p>
+            </div>
+            <span class="badge badge-primary badge-outline font-medium">
+              {map_size(@tasks_by_id)} {if map_size(@tasks_by_id) == 1, do: "tarefa", else: "tarefas"}
+            </span>
           </div>
-          <.button id="save-task-btn" type="submit" variant="primary">
-            Adicionar Tarefa
-          </.button>
-        </.form>
 
-        <ul id="tasks-list" phx-update="stream" class="space-y-2">
-          <li
-            id="tasks-empty-state"
-            class="hidden only:block text-center text-sm text-base-content/60 py-6"
+          <.form
+            for={@form}
+            id="task-form"
+            phx-change="update_form"
+            phx-submit="save_task"
+            class="flex flex-col sm:flex-row gap-2 items-stretch sm:items-start mb-6"
           >
-            Nenhuma tarefa cadastrada ainda.
-          </li>
-          <li
-            :for={{dom_id, task} <- @streams.tasks}
-            id={dom_id}
-            class="flex items-center justify-between gap-3 p-3 bg-base-200 rounded-lg"
-          >
-            <.form
-              for={task_form(task)}
-              id={"task-#{task.id}"}
-              phx-change="toggle_complete"
-              class="flex items-center gap-3 flex-1 min-w-0"
-            >
-              <input type="hidden" name="task_id" value={task.id} />
+            <div class="flex-1">
               <.input
-                type="checkbox"
-                field={task_form(task)[:completed]}
-                id={"task-checkbox-#{task.id}"}
+                field={@form[:title]}
+                type="text"
+                placeholder="O que precisa ser feito?"
+                autocomplete="off"
+                class="input input-bordered w-full bg-base-100 focus:input-primary transition-colors"
               />
-              <span class={[
-                "text-base truncate",
-                task.completed && "line-through text-gray-400 italic"
-              ]}>
-                {task.title}
-              </span>
-            </.form>
-
+            </div>
             <.button
-              id={"delete-task-#{task.id}"}
-              type="button"
-              phx-click="delete"
-              phx-value-id={task.id}
-              aria-label="Excluir tarefa"
+              id="save-task-btn"
+              type="submit"
+              variant="primary"
+              class="btn btn-primary sm:mt-0.5 shadow-sm hover:shadow transition-all"
             >
-              &times;
+              <.icon name="hero-plus" class="size-4" /> Adicionar Tarefa
             </.button>
-          </li>
-        </ul>
+          </.form>
+
+          <ul id="tasks-list" phx-update="stream" class="space-y-2.5">
+            <li
+              id="tasks-empty-state"
+              class="hidden only:flex flex-col items-center justify-center text-center py-10 px-4 border border-dashed border-base-300 rounded-xl bg-base-200/40"
+            >
+              <.icon name="hero-clipboard-document-check" class="size-8 text-gray-400 mb-2" />
+              <p class="text-sm font-medium text-gray-500">Nenhuma tarefa cadastrada ainda.</p>
+              <p class="text-xs text-gray-400 mt-0.5">
+                Adicione sua primeira tarefa acima para começar.
+              </p>
+            </li>
+
+            <li
+              :for={{dom_id, task} <- @streams.tasks}
+              id={dom_id}
+              class="group flex items-center justify-between gap-3 px-4 py-3 bg-base-100 border border-base-200 rounded-xl shadow-xs hover:border-primary/30 hover:shadow-sm transition-all"
+            >
+              <.form
+                for={task_form(task)}
+                id={"task-#{task.id}"}
+                phx-change="toggle_complete"
+                class="flex items-center gap-3 flex-1 min-w-0"
+              >
+                <input type="hidden" name="task_id" value={task.id} />
+                <.input
+                  type="checkbox"
+                  field={task_form(task)[:completed]}
+                  id={"task-checkbox-#{task.id}"}
+                  class="checkbox checkbox-primary checkbox-sm transition-transform active:scale-95"
+                />
+                <span class={[
+                  "text-base transition-colors truncate",
+                  if(task.completed,
+                    do: "line-through text-gray-400 italic",
+                    else: "text-gray-700 font-medium"
+                  )
+                ]}>
+                  {task.title}
+                </span>
+              </.form>
+
+              <.button
+                id={"delete-task-#{task.id}"}
+                type="button"
+                phx-click="delete"
+                phx-value-id={task.id}
+                aria-label="Excluir tarefa"
+                class="btn btn-ghost btn-sm btn-circle text-error/70 hover:text-error hover:bg-error/10 transition-colors"
+              >
+                &times;
+              </.button>
+            </li>
+          </ul>
+        </div>
       </div>
     </Layouts.app>
     """

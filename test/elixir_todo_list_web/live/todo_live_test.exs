@@ -3,13 +3,15 @@ defmodule ElixirTodoListWeb.TodoLiveTest do
 
   import Phoenix.LiveViewTest
 
-  test "renderiza a tela inicial do TodoLive com formulário e lista vazia", %{conn: conn} do
-    {:ok, view, _html} = live(conn, ~p"/")
+  test "renderiza a tela inicial do TodoLive com tema light e lista vazia", %{conn: conn} do
+    {:ok, view, html} = live(conn, ~p"/")
 
+    assert html =~ ~s(data-theme="light")
     assert has_element?(view, "#todo-app")
     assert has_element?(view, "#todo-title")
     assert has_element?(view, "#task-form")
     assert has_element?(view, "#tasks-empty-state")
+    assert has_element?(view, "#todo-app .badge", "0 tarefas")
   end
 
   test "adiciona uma nova tarefa em memória, exibe flash e limpa o campo", %{conn: conn} do
@@ -24,6 +26,7 @@ defmodule ElixirTodoListWeb.TodoLiveTest do
     |> render_submit()
 
     assert has_element?(view, "#tasks-list li span", "Estudar Phoenix LiveView")
+    assert has_element?(view, "#todo-app .badge", "1 tarefa")
     assert has_element?(view, "#flash-info", "Tarefa salva com sucesso!")
     assert element(view, "#task-form input[name='title']") |> render() =~ ~s(value="")
   end
@@ -36,7 +39,8 @@ defmodule ElixirTodoListWeb.TodoLiveTest do
     |> render_submit()
 
     assert has_element?(view, "#task-form", "can't be blank")
-    refute has_element?(view, "#tasks-list li span")
+    assert has_element?(view, "#tasks-empty-state")
+    refute has_element?(view, "#tasks-list li:not(#tasks-empty-state)")
   end
 
   test "marca e desmarca uma tarefa como concluída via checkbox", %{conn: conn} do
@@ -73,7 +77,8 @@ defmodule ElixirTodoListWeb.TodoLiveTest do
     |> element("button[phx-click='delete']")
     |> render_click()
 
-    refute has_element?(view, "#tasks-list li span", "Tarefa temporária")
+    refute has_element?(view, "#tasks-list li:not(#tasks-empty-state)")
+    assert has_element?(view, "#todo-app .badge", "0 tarefas")
     assert has_element?(view, "#flash-info", "Tarefa removida com sucesso!")
   end
 end
