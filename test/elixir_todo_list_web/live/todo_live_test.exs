@@ -12,7 +12,7 @@ defmodule ElixirTodoListWeb.TodoLiveTest do
     assert has_element?(view, "#tasks-empty-state")
   end
 
-  test "adiciona uma nova tarefa em memória e limpa o campo", %{conn: conn} do
+  test "adiciona uma nova tarefa em memória, exibe flash e limpa o campo", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/")
 
     view
@@ -24,6 +24,7 @@ defmodule ElixirTodoListWeb.TodoLiveTest do
     |> render_submit()
 
     assert has_element?(view, "#tasks-list li span", "Estudar Phoenix LiveView")
+    assert has_element?(view, "#flash-info", "Tarefa salva com sucesso!")
     assert element(view, "#task-form input[name='title']") |> render() =~ ~s(value="")
   end
 
@@ -36,5 +37,43 @@ defmodule ElixirTodoListWeb.TodoLiveTest do
 
     assert has_element?(view, "#task-form", "can't be blank")
     refute has_element?(view, "#tasks-list li span")
+  end
+
+  test "marca e desmarca uma tarefa como concluída via checkbox", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    view
+    |> form("#task-form", %{title: "Revisar Changesets"})
+    |> render_submit()
+
+    view
+    |> form("form[phx-change='toggle_complete']", %{task: %{completed: "true"}})
+    |> render_change()
+
+    assert has_element?(view, "#tasks-list li span.line-through", "Revisar Changesets")
+
+    view
+    |> form("form[phx-change='toggle_complete']", %{task: %{completed: "false"}})
+    |> render_change()
+
+    refute has_element?(view, "#tasks-list li span.line-through")
+    assert has_element?(view, "#tasks-list li span", "Revisar Changesets")
+  end
+
+  test "exclui uma tarefa da lista e exibe confirmação flash", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    view
+    |> form("#task-form", %{title: "Tarefa temporária"})
+    |> render_submit()
+
+    assert has_element?(view, "#tasks-list li span", "Tarefa temporária")
+
+    view
+    |> element("button[phx-click='delete']")
+    |> render_click()
+
+    refute has_element?(view, "#tasks-list li span", "Tarefa temporária")
+    assert has_element?(view, "#flash-info", "Tarefa removida com sucesso!")
   end
 end
