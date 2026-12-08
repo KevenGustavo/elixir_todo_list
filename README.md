@@ -88,11 +88,10 @@ mix assets.setup
 ### 3. Criar e migrar o banco de dados SQLite
 
 ```bash
-mix ecto.create
-mix ecto.migrate
+mix ecto.setup
 ```
 
-*(Caso o alias `ecto.setup` esteja configurado, `mix ecto.setup` executa criação e migrations em um único passo.)*
+*(Equivalente a executar separadamente `mix ecto.create` seguido de `mix ecto.migrate`.)*
 
 ### 4. Iniciar o servidor Phoenix
 

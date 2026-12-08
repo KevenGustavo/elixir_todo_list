@@ -6,7 +6,29 @@ Registro das principais dificuldades encontradas pela dupla (**Keven Gomes** e *
 
 ## 1. Ambiente, Setup e Configuração Inicial
 
-- *(A preencher conforme o avanço das fases de setup, Phoenix 1.8 e controle de versão.)*
+### 1.1. Compatibilidade de versões (OTP, Elixir e Phoenix 1.8)
+
+**Problema:** Diferenças entre guias antigos (Phoenix 1.7) e o ecossistema atual do Phoenix 1.8 geram divergências de estrutura de layout, formulários e configuração do Tailwind.
+
+**Solução:** Padronizamos o ambiente da dupla com **Erlang/OTP 26.2.2**, **Elixir 1.17.2** e gerador **`phx_new 1.8.1`** usando o instalador oficial da linguagem.
+
+**Aprendizado:** Fixar as versões de runtime e framework desde a Fase 0 evita erros de compilação e diferenças entre as máquinas da dupla.
+
+### 1.2. Higiene do `.gitignore` após `mix phx.new` e arquivos WAL do SQLite
+
+**Problema:** Ao gerar o esqueleto com `mix phx.new . --no-ecto`, o gerador sobrescreve o `.gitignore` inicial. Além disso, o adaptador `ecto_sqlite3` cria arquivos auxiliares `*.db-shm` e `*.db-wal` além do `.db` principal.
+
+**Solução:** Reaplicamos imediatamente os três padrões do SQLite (`*.db`, `*.db-shm`, `*.db-wal`) no `.gitignore` antes de commitar o esqueleto, garantindo que o banco local nunca seja versionado.
+
+**Aprendizado:** Conferir `git status` após geradores automáticos e conhecer os arquivos temporários do driver SQLite evita poluir o histórico do repositório.
+
+### 1.3. Isolamento do banco de dados na suíte de testes
+
+**Problema:** Ao integrar o Ecto aos testes do `TodoLive`, os testes inicialmente compartilhavam o mesmo banco de desenvolvimento e chegaram a registrar erro de `database is locked` no SQLite logo após as migrations.
+
+**Solução:** Configuramos `elixir_todo_list_test.db` com `Ecto.Adapters.SQL.Sandbox` e `pool_size: 5` em `config/test.exs`, além dos aliases `ecto.setup` e `test` no `mix.exs`.
+
+**Aprendizado:** Isolar o banco de testes via Sandbox do Ecto mantém os testes rápidos, determinísticos e sem interferir nos dados salvos durante o uso local da aplicação.
 
 ---
 
@@ -63,6 +85,44 @@ Após reiniciar o console, verificamos que as tarefas não excluídas continuava
 
 ---
 
-## 3. Camada Web, LiveView, Eventos e Estilização *(Keven)*
+## 3. Camada Web, LiveView, Eventos e Estilização (Keven)
 
-- *(Seção reservada para o registro das dificuldades com LiveView, `to_form/1`, checkboxes, flashes e Tailwind v4 / daisyUI.)*
+### 3.1. A pegadinha do checkbox HTML no LiveView (`toggle_complete`)
+
+**Problema:** O componente `<.input type="checkbox">` do Phoenix gera automaticamente um `<input type="hidden" value="false">` com o mesmo `name` antes do checkbox real. Por isso, a chave `"completed"` sempre chega nos parâmetros do `handle_event/3` — verificar apenas `Map.has_key?/2` impediria desmarcar tarefas concluídas.
+
+**Solução:** Comparamos explicitamente o valor recebido (`task_params["completed"] == "true"`) e passamos esse booleano para `Todos.toggle_task/2`, garantindo funcionamento nos dois sentidos (marcar e desmarcar).
+
+**Aprendizado:** Entender o HTML gerado pelos componentes do `CoreComponents` evita bugs sutis de estado em eventos `phx-change`.
+
+### 3.2. IDs únicos por item e conflito de `name="id"` em formulários
+
+**Problema:** Dentro da listagem de tarefas, cada item precisa de seu próprio formulário de checkbox; sem IDs distintos, o LiveView perde o rastreamento dos elementos no DOM. Além disso, ao incluir um campo oculto `<input type="hidden" name="id" ...>`, o compilador do LiveView emitiu aviso porque `name="id"` sobrescreve o atributo `id` do elemento `<form>` no navegador.
+
+**Solução:** Criamos um formulário individual por tarefa com `Todos.change_task(task) |> to_form(id: "task-#{task.id}")` e renomeamos o campo oculto para `name="task_id"`.
+
+**Aprendizado:** Manter o compilador com `--warning-as-errors` (`mix precommit`) captura problemas de DOM do LiveView antes mesmo de irem para o navegador.
+
+### 3.3. Imutabilidade do `socket`, LiveView Streams e `<Layouts.app>`
+
+**Problema:** No modelo funcional do Elixir, o `socket` é imutável — esquecer de retornar o `socket` transformado em qualquer ramo do `case` faz a tela não refletir a alteração. Além disso, coleções renderizadas com `stream/3` não são enumeráveis para contagem direta, e no Phoenix 1.8 as mensagens de `put_flash/3` só aparecem quando o template está envolvido por `<Layouts.app flash={@flash}>`.
+
+**Solução:** Estruturamos cada `handle_event/3` com `case` retornando o novo `socket` atualizado via pipe (`|>`), mantivemos os contadores (`:tasks_count` e `:completed_count`) em assigns dedicados e padronizamos o envelope `<Layouts.app flash={@flash}>` desde o início.
+
+**Aprendizado:** Respeitar a imutabilidade e o ciclo de vida do LiveView torna o fluxo de dados previsível e elimina a necessidade de estado duplicado no cliente.
+
+### 3.4. Shadowing do módulo `Task` do Elixir
+
+**Problema:** Ao fazer `alias ElixirTodoList.Task` dentro do `TodoLive` e do contexto `Todos`, o nome curto `Task` passa a referenciar o nosso schema Ecto, ocultando o módulo nativo `Elixir.Task` (usado para concorrência assíncrona).
+
+**Solução:** Documentamos explicitamente o comportamento no módulo e mantemos claro que, caso precisemos da biblioteca padrão no mesmo arquivo, devemos usar `Elixir.Task`.
+
+**Aprendizado:** Compreender regras de `alias` e escopo léxico em Elixir previne conflitos silenciosos com módulos da biblioteca padrão.
+
+### 3.5. Phoenix 1.8, Tailwind CSS v4 e contraste do tema DaisyUI
+
+**Problema:** Diferente do Phoenix 1.7, o Phoenix 1.8 não utiliza `assets/tailwind.config.js`, centralizando Tailwind v4 e temas DaisyUI em `assets/css/app.css`. Além disso, quando o sistema operacional estava em modo escuro, o tema automático criava contraste ruim com o cartão principal (`bg-white`).
+
+**Solução:** Definimos `<body data-theme="light">` em `lib/elixir_todo_list_web/components/layouts/root.html.heex` e aplicamos as classes utilitárias do Tailwind v4 com componentes DaisyUI (`card`, `badge`, `checkbox`, `btn`) e destaque riscado/itálico (`line-through text-gray-400 italic`) nas tarefas concluídas.
+
+**Aprendizado:** Alinhar o tema ativo do DaisyUI com as cores escolhidas para os cartões garante consistência visual em qualquer sistema operacional.
