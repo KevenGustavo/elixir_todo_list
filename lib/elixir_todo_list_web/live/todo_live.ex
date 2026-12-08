@@ -1,110 +1,68 @@
 defmodule ElixirTodoListWeb.TodoLive do
   @moduledoc """
-  LiveView principal da aplicação Todo List.
+  LiveView principal da aplicação Todo List integrado à camada de persistência.
 
-  Mantém o estado reativo da lista de tarefas no servidor (dentro do `socket`),
-  recebe eventos do navegador via WebSocket e envia apenas as diferenças (diffs)
-  de HTML para a interface.
+  Consome o contexto `ElixirTodoList.Todos` para consultar e persistir tarefas
+  no SQLite via Ecto, mantendo a interface reativa sincronizada pelo `socket`
+  e formulários orientados a `Ecto.Changeset` com `to_form/1`.
   """
 
   use ElixirTodoListWeb, :live_view
 
-  # Inicializa o estado imutável do socket com a coleção em stream e o formulário vazio.
-  # Nesta etapa em memória, mantemos `tasks_by_id` no socket para suportar toggle e delete.
+  # Nota: este alias sombreia o módulo nativo `Task` do Elixir dentro deste arquivo,
+  # pois aqui trabalhamos diretamente com o schema Ecto `ElixirTodoList.Task`.
+  alias ElixirTodoList.Task
+  alias ElixirTodoList.Todos
+
+  # Carrega todas as tarefas persistidas no banco SQLite e inicializa um changeset
+  # vazio embrulhado por `to_form/1` para o formulário de criação.
   @impl true
   def mount(_params, _session, socket) do
+    tasks = Todos.list_tasks()
+    changeset = Todos.change_task(%Task{})
+
     socket =
       socket
       |> assign(:page_title, "Minha Lista de Tarefas")
-      |> assign(:new_task_title, "")
-      |> assign(:tasks_by_id, %{})
-      |> assign(:form, to_form(%{"title" => ""}))
-      |> stream(:tasks, [])
+      |> assign(:tasks_count, length(tasks))
+      |> assign(:form, to_form(changeset))
+      |> stream(:tasks, tasks)
 
     {:ok, socket}
   end
 
-  # Atualiza o valor digitado no formulário a cada evento phx-change,
-  # mantendo o estado sincronizado no servidor.
+  # Executa validação reativa do changeset durante a digitação (phx-change),
+  # definindo `:action` como `:validate` para que os erros sejam exibidos no input.
   @impl true
-  def handle_event("update_form", %{"title" => title}, socket) do
-    socket =
-      socket
-      |> assign(:new_task_title, title)
-      |> assign(:form, to_form(%{"title" => title}))
+  def handle_event("validate", %{"task" => task_params}, socket) do
+    changeset =
+      %Task{}
+      |> Todos.change_task(task_params)
+      |> Map.put(:action, :validate)
 
-    {:noreply, socket}
+    {:noreply, assign(socket, :form, to_form(changeset))}
   end
 
-  # Processa a submissão do formulário (phx-submit).
-  # Valida se o título não está em branco antes de criar a tarefa e exibir o flash.
+  # Persiste a nova tarefa via `Todos.create_task/1`.
+  # Como o `socket` é imutável, o resultado do `case` precisa retornar o novo socket
+  # com a tarefa inserida no stream e o formulário limpo, ou o changeset com erros.
   @impl true
-  def handle_event("save_task", %{"title" => title}, socket) do
-    trimmed_title = String.trim(title)
+  def handle_event("save_task", %{"task" => task_params}, socket) do
+    case Todos.create_task(task_params) do
+      {:ok, new_task} ->
+        empty_changeset = Todos.change_task(%Task{})
 
-    if trimmed_title == "" do
-      form_with_error =
-        to_form(%{"title" => title}, errors: [title: {"can't be blank", []}])
+        socket =
+          socket
+          |> stream_insert(:tasks, new_task)
+          |> update(:tasks_count, &(&1 + 1))
+          |> assign(:form, to_form(empty_changeset))
+          |> put_flash(:info, "Tarefa salva com sucesso!")
 
-      {:noreply, assign(socket, :form, form_with_error)}
-    else
-      new_task = %{
-        id: System.unique_integer([:positive]),
-        title: trimmed_title,
-        completed: false
-      }
+        {:noreply, socket}
 
-      socket =
-        socket
-        |> update(:tasks_by_id, &Map.put(&1, new_task.id, new_task))
-        |> stream_insert(:tasks, new_task)
-        |> assign(:new_task_title, "")
-        |> assign(:form, to_form(%{"title" => ""}))
-        |> put_flash(:info, "Tarefa salva com sucesso!")
-
-      {:noreply, socket}
-    end
-  end
-
-  # Alterna o status de conclusão da tarefa.
-  # O <.input type="checkbox"> gera um input hidden com value="false", então a chave
-  # "completed" sempre chega nos parâmetros; comparamos explicitamente com "true".
-  @impl true
-  def handle_event("toggle_complete", %{"task_id" => id_str, "task" => task_params}, socket) do
-    completed? = task_params["completed"] == "true"
-
-    with {id, ""} <- Integer.parse(id_str),
-         %{} = task <- Map.get(socket.assigns.tasks_by_id, id) do
-      updated_task = %{task | completed: completed?}
-
-      socket =
-        socket
-        |> update(:tasks_by_id, &Map.put(&1, id, updated_task))
-        |> stream_insert(:tasks, updated_task)
-
-      {:noreply, socket}
-    else
-      _ ->
-        {:noreply, put_flash(socket, :error, "Não foi possível atualizar a tarefa.")}
-    end
-  end
-
-  # Remove uma tarefa da lista em memória de forma defensiva e exibe confirmação flash.
-  @impl true
-  def handle_event("delete", %{"id" => id_str}, socket) do
-    with {id, ""} <- Integer.parse(id_str),
-         {task, remaining_tasks} when not is_nil(task) <-
-           Map.pop(socket.assigns.tasks_by_id, id) do
-      socket =
-        socket
-        |> assign(:tasks_by_id, remaining_tasks)
-        |> stream_delete(:tasks, task)
-        |> put_flash(:info, "Tarefa removida com sucesso!")
-
-      {:noreply, socket}
-    else
-      _ ->
-        {:noreply, put_flash(socket, :error, "Tarefa não encontrada.")}
+      {:error, failed_changeset} ->
+        {:noreply, assign(socket, :form, to_form(failed_changeset))}
     end
   end
 
@@ -123,18 +81,18 @@ defmodule ElixirTodoListWeb.TodoLive do
                 Minha Lista de Tarefas
               </h1>
               <p class="text-sm text-gray-500 mt-1">
-                Organize suas atividades em tempo real com Phoenix LiveView
+                Organize suas atividades em tempo real com Phoenix LiveView e SQLite
               </p>
             </div>
             <span class="badge badge-primary badge-outline font-medium">
-              {map_size(@tasks_by_id)} {if map_size(@tasks_by_id) == 1, do: "tarefa", else: "tarefas"}
+              {@tasks_count} {if @tasks_count == 1, do: "tarefa", else: "tarefas"}
             </span>
           </div>
 
           <.form
             for={@form}
             id="task-form"
-            phx-change="update_form"
+            phx-change="validate"
             phx-submit="save_task"
             class="flex flex-col sm:flex-row gap-2 items-stretch sm:items-start mb-6"
           >
@@ -174,51 +132,20 @@ defmodule ElixirTodoListWeb.TodoLive do
               id={dom_id}
               class="group flex items-center justify-between gap-3 px-4 py-3 bg-base-100 border border-base-200 rounded-xl shadow-xs hover:border-primary/30 hover:shadow-sm transition-all"
             >
-              <.form
-                for={task_form(task)}
-                id={"task-#{task.id}"}
-                phx-change="toggle_complete"
-                class="flex items-center gap-3 flex-1 min-w-0"
-              >
-                <input type="hidden" name="task_id" value={task.id} />
-                <.input
-                  type="checkbox"
-                  field={task_form(task)[:completed]}
-                  id={"task-checkbox-#{task.id}"}
-                  class="checkbox checkbox-primary checkbox-sm transition-transform active:scale-95"
-                />
-                <span class={[
-                  "text-base transition-colors truncate",
-                  if(task.completed,
-                    do: "line-through text-gray-400 italic",
-                    else: "text-gray-700 font-medium"
-                  )
-                ]}>
-                  {task.title}
-                </span>
-              </.form>
-
-              <.button
-                id={"delete-task-#{task.id}"}
-                type="button"
-                phx-click="delete"
-                phx-value-id={task.id}
-                aria-label="Excluir tarefa"
-                class="btn btn-ghost btn-sm btn-circle text-error/70 hover:text-error hover:bg-error/10 transition-colors"
-              >
-                &times;
-              </.button>
+              <span class={[
+                "text-base transition-colors truncate",
+                if(task.completed,
+                  do: "line-through text-gray-400 italic",
+                  else: "text-gray-700 font-medium"
+                )
+              ]}>
+                {task.title}
+              </span>
             </li>
           </ul>
         </div>
       </div>
     </Layouts.app>
     """
-  end
-
-  # Gera um formulário individual com ID único para o checkbox de cada item da lista,
-  # evitando colisão de IDs no DOM e padronizando a chave :task nos parâmetros.
-  defp task_form(task) do
-    to_form(%{"completed" => task.completed}, as: :task, id: "task-#{task.id}")
   end
 end

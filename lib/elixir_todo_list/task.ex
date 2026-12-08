@@ -8,8 +8,8 @@ defmodule ElixirTodoList.Task do
   import Ecto.Changeset
 
   schema "tasks" do
-    field :title, :string
-    field :completed, :boolean, default: false
+    field(:title, :string)
+    field(:completed, :boolean, default: false)
 
     timestamps(type: :utc_datetime)
   end

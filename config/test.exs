@@ -1,5 +1,11 @@
 import Config
 
+# Banco SQLite isolado para a suíte de testes com Ecto Sandbox
+config :elixir_todo_list, ElixirTodoList.Repo,
+  database: "elixir_todo_list_test.db",
+  pool: Ecto.Adapters.SQL.Sandbox,
+  pool_size: 5
+
 # We don't run a server during test. If one is required,
 # you can enable the server option below.
 config :elixir_todo_list, ElixirTodoListWeb.Endpoint,

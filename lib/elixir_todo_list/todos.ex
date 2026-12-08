@@ -1,4 +1,3 @@
-
 defmodule ElixirTodoList.Todos do
   @moduledoc """
   Contexto de dominio responsavel pelas
